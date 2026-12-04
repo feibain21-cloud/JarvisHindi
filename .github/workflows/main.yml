@@ -19,7 +19,6 @@ jobs:
         run: |
           unzip -q JARVIS_Hindi_Kotlin_Project.zip -d project
           echo "ZIP EXTRACTED"
-          find project -maxdepth 3 -type d
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -44,15 +43,64 @@ jobs:
           GRADLE_FILE=$(find project -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -print -quit)
 
           if [ -z "$GRADLE_FILE" ]; then
-            echo "ERROR: settings.gradle not found"
-            find project -type f | head -100
+            echo "ERROR: Gradle project not found"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$GRADLE_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Gradle project found: $PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
+          echo "Found: $PROJECT_DIR"
+
+      - name: Fix JVM Target
+        run: |
+          python3 - "$PROJECT_DIR" <<'PY'
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          files = list(root.glob("**/build.gradle")) + list(root.glob("**/build.gradle.kts"))
+          files = [f for f in files if "build" not in f.relative_to(root).parts[:-1]]
+
+          for f in files:
+              if f.parent.name != "app":
+                  continue
+
+              if f.name == "build.gradle":
+                  addition = """
+          android {
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions.jvmTarget = "17"
+          }
+          """
+              else:
+                  addition = """
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          """
+
+              with f.open("a") as out:
+                  out.write("\n" + addition + "\n")
+              print("JVM TARGET UPDATED:", f)
+
+          if not any(f.parent.name == "app" for f in files):
+              raise SystemExit("ERROR: app Gradle file not found")
+          PY
 
       - name: Build APK
         run: |
