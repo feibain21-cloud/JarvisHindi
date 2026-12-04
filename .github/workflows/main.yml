@@ -15,7 +15,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Extract project
-        run: unzip -q JarvisHindi_Project.zip -d project
+        run: unzip -q JARVIS_Hindi_Kotlin_Project.zip -d project
 
       - name: Setup Java
         uses: actions/setup-java@v4
